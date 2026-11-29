@@ -374,6 +374,7 @@ check_auto_shutdown(){
     case "$LEVEL" in ''|*[!0-9]*) return 0 ;; esac
     if [ "$LEVEL" -lt "$AUTO_SHUTDOWN_PCT" ]; then
         log "Battery at ${LEVEL}% (< ${AUTO_SHUTDOWN_PCT}%) and not charging: shutting down"
+        notify "Shutdown" "Battery at ${LEVEL}% and not charging: shutting down"
         reboot -p >/dev/null 2>&1 || svc power shutdown >/dev/null 2>&1
     fi
 }
@@ -384,6 +385,86 @@ disable_lockscreen(){
         log "Lock screen disabled"
     else
         error_log "Could not disable the lock screen (a PIN/pattern/password is probably set)"
+    fi
+}
+
+# --- Touchless carbox helpers ------------------------------------------------------
+# Push notification through ntfy (curl, else a busybox wget). Titles must stay ASCII (HTTP header).
+notify(){
+    [ -n "$NTFY_URL" ] || return 0
+    case "$NTFY_URL" in http://*|https://*) ;; *) return 0 ;; esac
+    _title="CarOS $(getprop ro.product.model 2>/dev/null): $1"
+    _msg="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsS -m 15 -H "Title: $_title" -d "$_msg" "$NTFY_URL" >/dev/null 2>&1 && return 0
+    fi
+    for _bb in busybox /data/adb/magisk/busybox /data/adb/ksu/bin/busybox; do
+        if command -v "$_bb" >/dev/null 2>&1 || [ -x "$_bb" ]; then
+            "$_bb" wget -q -T 15 -O /dev/null --header "Title: $_title" --post-data "$_msg" "$NTFY_URL" >/dev/null 2>&1 && return 0
+        fi
+    done
+    vlog "ntfy notification failed (no curl / busybox wget with HTTPS?): $1"
+    return 1
+}
+# Same, without blocking the main loop
+notify_bg(){ ( notify "$@" ) >/dev/null 2>&1 & }
+
+# Enable accessibility services (Voice Access, Tasker, auto-clickers...) without touching the screen
+enable_a11y_services(){
+    [ -n "$ENABLE_A11Y_SERVICES" ] || return 0
+    cur="$(settings get secure enabled_accessibility_services 2>/dev/null)"
+    case "$cur" in null) cur="" ;; esac
+    changed=0
+    set -f
+    for comp in $ENABLE_A11Y_SERVICES; do
+        case "$comp" in
+            */*) ;;
+            *) error_log "Invalid accessibility service '$comp' (expected package/.Service)"; continue ;;
+        esac
+        case "$comp" in *[!A-Za-z0-9._\$/]*) error_log "Invalid characters in accessibility service '$comp'"; continue ;; esac
+        case ":$cur:" in
+            *":$comp:"*) ;;
+            *) cur="${cur:+$cur:}$comp"; changed=1 ;;
+        esac
+    done
+    set +f
+    if [ "$changed" = "1" ]; then
+        if settings put secure enabled_accessibility_services "$cur" >/dev/null 2>&1; then
+            log "Accessibility services enabled: $ENABLE_A11Y_SERVICES"
+        else
+            error_log "Could not enable accessibility services"
+        fi
+    fi
+    [ "$(settings get secure accessibility_enabled 2>/dev/null)" = "1" ] || settings put secure accessibility_enabled 1 >/dev/null 2>&1
+    return 0
+}
+
+# Android Auto watchdog: USB accessory link is up but Android Auto is not running
+AA_PKG=com.google.android.projection.gearhead
+aa_launch(){
+    ACT="$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER -p "$AA_PKG" 2>/dev/null | tail -n 1)"
+    case "$ACT" in
+        "$AA_PKG"/*) am start -n "$ACT" >/dev/null 2>&1 && return 0 ;;
+    esac
+    monkey -p "$AA_PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+}
+aa_watchdog(){
+    [ "$AA_WATCHDOG" = "1" ] || return 0
+    if usb_connected && ! aa_process_active; then
+        [ "$AA_DOWN_SINCE" -gt 0 ] || AA_DOWN_SINCE=$(date +%s)
+        if [ $(($(date +%s) - AA_DOWN_SINCE)) -ge "$AA_WATCHDOG_SECS" ] && [ "$AA_RECOVERY_TRIES" -lt 3 ]; then
+            AA_RECOVERY_TRIES=$((AA_RECOVERY_TRIES + 1))
+            log "Watchdog: USB accessory link up but Android Auto not running, recovery attempt $AA_RECOVERY_TRIES/3"
+            [ "$AA_RECOVERY_TRIES" -gt 1 ] && am force-stop "$AA_PKG" >/dev/null 2>&1
+            aa_launch
+            notify_bg "AA watchdog" "Android Auto relaunched (attempt $AA_RECOVERY_TRIES/3)"
+            AA_DOWN_SINCE=$(date +%s)
+            AA_CACHE=""
+        fi
+    else
+        # USB link down, or Android Auto is running: all good, reset the counters
+        AA_DOWN_SINCE=0
+        AA_RECOVERY_TRIES=0
     fi
 }
 
@@ -447,14 +528,20 @@ BT_CACHE=""
 BT_CACHE_TIME=0
 LAST_APPLY=0
 LAST_SHUTDOWN_CHECK=0
+AA_DOWN_SINCE=0
+AA_RECOVERY_TRIES=0
+PAUSED=0
+DISABLE_FLAGS="/sdcard/CarOS/disable $DATADIR/disable"
 REAPPLY_EVERY=300   # seconds: re-apply the current profile in case something changed radios behind our back
-log "CarOS Profile Switcher service v0.2.4 started"
+log "CarOS Profile Switcher service v0.2.5 started"
 
 if [ "$ENABLE_WIRELESS_PROFILE" = "1" ] && [ "$KEEP_WIFI_IN_IDLE" != "1" ]; then
     log "[WARN] Wireless Android Auto needs WiFi before the phone connects: set KEEP_WIFI_IN_IDLE=1, or ENABLE_WIRELESS_PROFILE=0 for a wired-only setup"
 fi
 
 disable_lockscreen
+enable_a11y_services
+notify_bg "Started" "CarOS Profile Switcher v0.2.5 started on boot"
 
 # Grant permissions once per boot (async)
 "$MODDIR/grant_permissions.sh" &
@@ -467,6 +554,23 @@ while true; do
     if [ $((LOOP_COUNT % 100)) -eq 0 ]; then
         log "Service alive, loop #$LOOP_COUNT, state $STATE"
         rotate_log
+        read_config
+        enable_a11y_services
+    fi
+
+    # Kill switch: create /sdcard/CarOS/disable (or /data/adb/caros/disable) to pause the module
+    if [ -e /sdcard/CarOS/disable ] || [ -e "$DATADIR/disable" ]; then
+        if [ "$PAUSED" = "0" ]; then
+            log "Disable file found: module paused (no profile changes) until it is removed"
+            notify_bg "Paused" "Disable file found, profile switching paused"
+            PAUSED=1
+        fi
+        sleep 10
+        continue
+    elif [ "$PAUSED" = "1" ]; then
+        log "Disable file removed: module resumed"
+        PAUSED=0
+        STATE=""
         read_config
     fi
 
@@ -494,6 +598,7 @@ while true; do
         # Screen off only on a real transition (not on the periodic re-apply)
         [ "$NEWSTATE" = "IDLE" ] || screen_off
         log "Applied $NEWSTATE profile"
+        notify_bg "$NEWSTATE" "Profile changed to $NEWSTATE"
         STATE="$NEWSTATE"
         LAST_APPLY=$(date +%s)
         echo "{\"state\":\"$STATE\",\"timestamp\":\"$(date)\"}" > "$STATEFILE" 2>/dev/null
@@ -502,6 +607,8 @@ while true; do
         apply_profile "$STATE"
         LAST_APPLY=$(date +%s)
     fi
+
+    aa_watchdog
 
     if [ "$STATE" = "IDLE" ]; then
         # Poll less often (and run fewer dumpsys) while the car is off

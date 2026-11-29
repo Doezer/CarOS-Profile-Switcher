@@ -4,6 +4,12 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-29
+
+### Added
+- Touchless carbox options: `ENABLE_A11Y_SERVICES` (enable accessibility services at boot without touching the screen), `AA_WATCHDOG` / `AA_WATCHDOG_SECS` (relaunch Android Auto when the USB accessory link is up but AA is not running), `NTFY_URL` (ntfy push notifications on boot, profile changes, watchdog actions and low-battery shutdown)
+- Kill switch: `/sdcard/CarOS/disable` or `/data/adb/caros/disable` pauses all profile changes until removed
+
 ## [0.2.4] - 2026-11-14
 
 ### Added
