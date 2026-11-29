@@ -63,8 +63,14 @@ DEFAULT_WIFI_AUDIO_HOTSPOT_PASSWORD=""
 DEFAULT_ENABLE_WIRELESS_PROFILE=1
 
 # Carbox / parking mode (applies in IDLE only; all best effort)
-# 1 = cut background scans, location and force Doze while the car is off
+# 1 = cut background scans and force Doze while the car is off
 DEFAULT_PARKING_MODE=0
+# Parking mode: also switch location (GPS) off while idle. Default 0 because navigation
+# apps (Waze/Maps) then have no GPS whenever the phone is not in a detected car profile.
+DEFAULT_PARKING_DISABLE_LOCATION=0
+# IDLE: battery saver only while running on battery (1), or never (0).
+# Battery saver restricts GPS/background work, so it is never used while charging.
+DEFAULT_IDLE_BATTERY_SAVER=1
 # Shut the phone down when idle, unplugged and battery is below this % (0 = disabled)
 DEFAULT_AUTO_SHUTDOWN_PCT=0
 # Remove the lock screen at boot so Android Auto can start unattended (1 = enable).
@@ -134,6 +140,10 @@ ENABLE_WIRELESS_PROFILE=$DEFAULT_ENABLE_WIRELESS_PROFILE
 
 # Carbox / parking mode (IDLE only, best effort)
 PARKING_MODE=$DEFAULT_PARKING_MODE
+# Parking mode: also switch location (GPS) off while idle (0 = keep location on)
+PARKING_DISABLE_LOCATION=$DEFAULT_PARKING_DISABLE_LOCATION
+# IDLE: battery saver only while on battery (never while charging); 0 = never
+IDLE_BATTERY_SAVER=$DEFAULT_IDLE_BATTERY_SAVER
 # Shut down when idle, unplugged and below this battery % (0 = disabled)
 AUTO_SHUTDOWN_PCT=$DEFAULT_AUTO_SHUTDOWN_PCT
 # Remove the lock screen at boot (only works without PIN/pattern/password)
@@ -164,6 +174,8 @@ apply_defaults() {
   : "${WIFI_AUDIO_HOTSPOT_PASSWORD:=$DEFAULT_WIFI_AUDIO_HOTSPOT_PASSWORD}"
   : "${ENABLE_WIRELESS_PROFILE:=$DEFAULT_ENABLE_WIRELESS_PROFILE}"
   : "${PARKING_MODE:=$DEFAULT_PARKING_MODE}"
+  : "${PARKING_DISABLE_LOCATION:=$DEFAULT_PARKING_DISABLE_LOCATION}"
+  : "${IDLE_BATTERY_SAVER:=$DEFAULT_IDLE_BATTERY_SAVER}"
   : "${AUTO_SHUTDOWN_PCT:=$DEFAULT_AUTO_SHUTDOWN_PCT}"
   : "${DISABLE_LOCKSCREEN:=$DEFAULT_DISABLE_LOCKSCREEN}"
   : "${VERBOSE:=$DEFAULT_VERBOSE}"
@@ -174,7 +186,7 @@ apply_defaults() {
 }
 
 # Config keys that load_config accepts (anything else in a config file is ignored)
-CONFIG_KEYS="AUDI_BT_NAMES AUDI_BT_MAC ALLOW_BT_IN_WIRED DATA_OFF_OUTSIDE KEEP_DATA_IN_CAR IDLE_MAX_CPU_FREQ LIMIT_QUICK_CHARGE_WIRED SET_NOVA_DEFAULT KEEP_WIFI_IN_WIRED KEEP_WIFI_IN_IDLE KEEP_BT_IN_IDLE AUTO_GRANT_PERMISSIONS ENABLE_BT_AUDIO_SINK ENABLE_WIFI_AUDIO_HOTSPOT WIFI_AUDIO_HOTSPOT_SSID WIFI_AUDIO_HOTSPOT_PASSWORD ENABLE_WIRELESS_PROFILE PARKING_MODE AUTO_SHUTDOWN_PCT DISABLE_LOCKSCREEN VERBOSE"
+CONFIG_KEYS="AUDI_BT_NAMES AUDI_BT_MAC ALLOW_BT_IN_WIRED DATA_OFF_OUTSIDE KEEP_DATA_IN_CAR IDLE_MAX_CPU_FREQ LIMIT_QUICK_CHARGE_WIRED SET_NOVA_DEFAULT KEEP_WIFI_IN_WIRED KEEP_WIFI_IN_IDLE KEEP_BT_IN_IDLE AUTO_GRANT_PERMISSIONS ENABLE_BT_AUDIO_SINK ENABLE_WIFI_AUDIO_HOTSPOT WIFI_AUDIO_HOTSPOT_SSID WIFI_AUDIO_HOTSPOT_PASSWORD ENABLE_WIRELESS_PROFILE PARKING_MODE PARKING_DISABLE_LOCATION IDLE_BATTERY_SAVER AUTO_SHUTDOWN_PCT DISABLE_LOCKSCREEN VERBOSE"
 
 # Safely load a KEY=VALUE config file WITHOUT sourcing it: the file may live on
 # /sdcard (writable by any app) while this code runs as root. Only whitelisted keys

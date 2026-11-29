@@ -4,6 +4,14 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- No GPS in Waze/Maps: parking mode switched location off in the IDLE profile (re-applied every 5 min). Location is now kept on by default; `PARKING_DISABLE_LOCATION=1` restores the old behaviour. A 30 s watchdog re-enables location if anything switches it off outside that case
+- Battery saver restricted GPS in the IDLE profile: it is now only used on battery, never while charging (`IDLE_BATTERY_SAVER=0` disables it)
+- Notification-listener grants are idempotent (skipped when already enabled, components normalized) and re-checked at most hourly when entering a car profile
+
+### Added
+- `[SNAP]` log lines (state, location, low_power, battery, USB, Android Auto, Bluetooth) at start-up, after each profile change and every 5 minutes
+
 ## [0.2.4] - 2026-11-14
 
 ### Added
