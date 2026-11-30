@@ -619,7 +619,7 @@ DISABLE_FLAGS="/sdcard/CarOS/disable $DATADIR/disable"
 LAST_LOC_CHECK=0
 LAST_GRANT=$(date +%s)
 REAPPLY_EVERY=300   # seconds: re-apply the current profile in case something changed radios behind our back
-log "CarOS Profile Switcher service v0.2.5 started"
+log "CarOS Profile Switcher service v0.2.6 started"
 
 if [ "$ENABLE_WIRELESS_PROFILE" = "1" ] && [ "$KEEP_WIFI_IN_IDLE" != "1" ]; then
     log "[WARN] Wireless Android Auto needs WiFi before the phone connects: set KEEP_WIFI_IN_IDLE=1, or ENABLE_WIRELESS_PROFILE=0 for a wired-only setup"
@@ -627,7 +627,7 @@ fi
 
 disable_lockscreen
 enable_a11y_services
-notify_bg "Started" "CarOS Profile Switcher v0.2.5 started on boot"
+notify_bg "Started" "CarOS Profile Switcher v0.2.6 started on boot"
 
 # Grant permissions once per boot (async)
 sh "$MODDIR/grant_permissions.sh" &
