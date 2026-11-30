@@ -387,6 +387,33 @@ disable_lockscreen(){
     fi
 }
 
+# Relaunch a media app and press play once Android Auto is up (apps without a
+# MediaBrowserService, like Plezy, are not resumed by the car on their own).
+# The package comes from a config file that apps can write: validate it strictly.
+resume_media_app(){
+    [ -n "$RESUME_MEDIA_PKG" ] || return 0
+    case "$RESUME_MEDIA_PKG" in
+        *[!A-Za-z0-9._]*) error_log "RESUME_MEDIA_PKG is not a valid package name, ignored"; return 0 ;;
+    esac
+    case "$RESUME_MEDIA_DELAY" in ''|*[!0-9]*) RESUME_MEDIA_DELAY=15 ;; esac
+    pkg="$RESUME_MEDIA_PKG"
+    (
+        sleep "$RESUME_MEDIA_DELAY"
+        # Give up if the car went away in the meantime
+        usb_connected || exit 0
+        if ! pm path "$pkg" >/dev/null 2>&1; then
+            error_log "Resume media: $pkg is not installed"
+            exit 0
+        fi
+        log "Resume media: launching $pkg and sending play"
+        monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 \
+            || error_log "Resume media: could not launch $pkg"
+        sleep 5
+        cmd media_session dispatch play >/dev/null 2>&1 \
+            || input keyevent 126 >/dev/null 2>&1
+    ) &
+}
+
 # --- Profiles ---------------------------------------------------------------------
 apply_wired_profile(){
     apply_data
@@ -491,6 +518,7 @@ while true; do
     if [ "$NEWSTATE" != "$STATE" ]; then
         log "State change: $STATE -> $NEWSTATE"
         apply_profile "$NEWSTATE"
+        [ "$NEWSTATE" = "WIRED" ] && resume_media_app
         # Screen off only on a real transition (not on the periodic re-apply)
         [ "$NEWSTATE" = "IDLE" ] || screen_off
         log "Applied $NEWSTATE profile"

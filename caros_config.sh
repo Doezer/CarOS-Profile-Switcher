@@ -71,6 +71,12 @@ DEFAULT_AUTO_SHUTDOWN_PCT=0
 # Only works if no PIN/pattern/password is set. Security trade-off: use with care.
 DEFAULT_DISABLE_LOCKSCREEN=0
 
+# Media app to relaunch and resume when the WIRED profile starts (package name, empty = off).
+# For apps that do not restore their own session after the car restarts, e.g. Plezy: com.edde746.plezy
+DEFAULT_RESUME_MEDIA_PKG=""
+# Seconds to wait after entering WIRED before relaunching it (lets Android Auto settle)
+DEFAULT_RESUME_MEDIA_DELAY=15
+
 # Verbose logs
 DEFAULT_VERBOSE=1
 
@@ -139,6 +145,10 @@ AUTO_SHUTDOWN_PCT=$DEFAULT_AUTO_SHUTDOWN_PCT
 # Remove the lock screen at boot (only works without PIN/pattern/password)
 DISABLE_LOCKSCREEN=$DEFAULT_DISABLE_LOCKSCREEN
 
+# Media app to relaunch and resume when the WIRED profile starts (empty = off)
+RESUME_MEDIA_PKG=$DEFAULT_RESUME_MEDIA_PKG
+RESUME_MEDIA_DELAY=$DEFAULT_RESUME_MEDIA_DELAY
+
 # Verbose logs
 VERBOSE=$DEFAULT_VERBOSE
 EOF
@@ -166,6 +176,8 @@ apply_defaults() {
   : "${PARKING_MODE:=$DEFAULT_PARKING_MODE}"
   : "${AUTO_SHUTDOWN_PCT:=$DEFAULT_AUTO_SHUTDOWN_PCT}"
   : "${DISABLE_LOCKSCREEN:=$DEFAULT_DISABLE_LOCKSCREEN}"
+  : "${RESUME_MEDIA_PKG:=$DEFAULT_RESUME_MEDIA_PKG}"
+  : "${RESUME_MEDIA_DELAY:=$DEFAULT_RESUME_MEDIA_DELAY}"
   : "${VERBOSE:=$DEFAULT_VERBOSE}"
 
   # Numeric options are written to sysfs / compared as numbers: reject anything else
@@ -174,7 +186,7 @@ apply_defaults() {
 }
 
 # Config keys that load_config accepts (anything else in a config file is ignored)
-CONFIG_KEYS="AUDI_BT_NAMES AUDI_BT_MAC ALLOW_BT_IN_WIRED DATA_OFF_OUTSIDE KEEP_DATA_IN_CAR IDLE_MAX_CPU_FREQ LIMIT_QUICK_CHARGE_WIRED SET_NOVA_DEFAULT KEEP_WIFI_IN_WIRED KEEP_WIFI_IN_IDLE KEEP_BT_IN_IDLE AUTO_GRANT_PERMISSIONS ENABLE_BT_AUDIO_SINK ENABLE_WIFI_AUDIO_HOTSPOT WIFI_AUDIO_HOTSPOT_SSID WIFI_AUDIO_HOTSPOT_PASSWORD ENABLE_WIRELESS_PROFILE PARKING_MODE AUTO_SHUTDOWN_PCT DISABLE_LOCKSCREEN VERBOSE"
+CONFIG_KEYS="AUDI_BT_NAMES AUDI_BT_MAC ALLOW_BT_IN_WIRED DATA_OFF_OUTSIDE KEEP_DATA_IN_CAR IDLE_MAX_CPU_FREQ LIMIT_QUICK_CHARGE_WIRED SET_NOVA_DEFAULT KEEP_WIFI_IN_WIRED KEEP_WIFI_IN_IDLE KEEP_BT_IN_IDLE AUTO_GRANT_PERMISSIONS ENABLE_BT_AUDIO_SINK ENABLE_WIFI_AUDIO_HOTSPOT WIFI_AUDIO_HOTSPOT_SSID WIFI_AUDIO_HOTSPOT_PASSWORD ENABLE_WIRELESS_PROFILE PARKING_MODE AUTO_SHUTDOWN_PCT DISABLE_LOCKSCREEN RESUME_MEDIA_PKG RESUME_MEDIA_DELAY VERBOSE"
 
 # Safely load a KEY=VALUE config file WITHOUT sourcing it: the file may live on
 # /sdcard (writable by any app) while this code runs as root. Only whitelisted keys
