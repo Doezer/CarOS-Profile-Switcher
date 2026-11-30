@@ -1,0 +1,21 @@
+theme: jekyll-theme-cayman
+title: CarOS Profile Switcher
+description: Turn an old rooted phone into an Android Auto carbox. Magisk module with automatic wired/wireless profiles and parking mode.
+show_downloads: false
+plugins:
+  - jekyll-relative-links
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+relative_links:
+  enabled: true
+  collections: false
+exclude:
+  - build.sh
+  - build.ps1
+  - rel
+  - META-INF
+  - "*.sh"
+  - module.prop
+  - system.prop
+  - LICENSE
+  - CONTRIBUTING.md
