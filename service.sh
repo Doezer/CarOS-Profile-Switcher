@@ -114,6 +114,44 @@ bt_off(){
 battery_saver_on(){ cmd power set-mode 1 >/dev/null 2>&1 || settings put global low_power 1 >/dev/null 2>&1 || error_log "Failed to enable battery saver"; }
 battery_saver_off(){ cmd power set-mode 0 >/dev/null 2>&1 || settings put global low_power 0 >/dev/null 2>&1 || error_log "Failed to disable battery saver"; }
 
+is_charging(){
+    read -r _st < /sys/class/power_supply/battery/status 2>/dev/null
+    case "$_st" in Charging|Full) return 0 ;; esac
+    return 1
+}
+
+# Location (GPS) state: "true" / "false" / "unknown"
+location_state(){
+    _l="$(cmd location is-location-enabled 2>/dev/null | tail -n 1)"
+    case "$_l" in
+        true|false) echo "$_l"; return 0 ;;
+    esac
+    case "$(settings get secure location_mode 2>/dev/null)" in
+        0) echo false ;;
+        1|2|3) echo true ;;
+        *) echo unknown ;;
+    esac
+}
+location_on(){
+    cmd location set-location-enabled true >/dev/null 2>&1 || settings put secure location_mode 3 >/dev/null 2>&1
+}
+# Navigation apps need GPS: re-enable location if something switched it off
+ensure_location(){
+    [ "$(location_state)" = "false" ] || return 0
+    # Only parking mode with PARKING_DISABLE_LOCATION=1 may keep it off, and only while idle
+    [ "$STATE" = "IDLE" ] && [ "$PARKING_MODE" = "1" ] && [ "$PARKING_DISABLE_LOCATION" = "1" ] && return 0
+    log "[WARN] Location was OFF in $STATE profile, re-enabling"
+    location_on
+}
+
+# One-line snapshot of everything relevant to GPS / profile problems
+log_snapshot(){
+    BATLVL=""; BATST=""
+    read -r BATLVL < /sys/class/power_supply/battery/capacity 2>/dev/null
+    read -r BATST < /sys/class/power_supply/battery/status 2>/dev/null
+    log "[SNAP] $1 state=$STATE location=$(location_state) location_mode=$(settings get secure location_mode 2>/dev/null) low_power=$(settings get global low_power 2>/dev/null) battery=${BATLVL}%/${BATST} usb=$(getprop sys.usb.state 2>/dev/null) aa=$(pidof com.google.android.projection.gearhead >/dev/null 2>&1 && echo 1 || echo 0) bt_audi=$(bt_connected_to_audi && echo 1 || echo 0)"
+}
+
 # Cluster-aware: each cpufreq policy (little/big cores) has its own frequency table
 # (the cpuN/cpufreq entries are symlinks to these policy directories, so the glob
 # below visits every policy at least once; writing twice is harmless).
@@ -349,15 +387,19 @@ parking_on(){
     [ "$PARKING_MODE" = "1" ] || return 0
     settings put global wifi_scan_always_enabled 0 >/dev/null 2>&1
     settings put global ble_scan_always_enabled 0 >/dev/null 2>&1
-    cmd location set-location-enabled false >/dev/null 2>&1 || settings put secure location_mode 0 >/dev/null 2>&1
+    if [ "$PARKING_DISABLE_LOCATION" = "1" ]; then
+        cmd location set-location-enabled false >/dev/null 2>&1 || settings put secure location_mode 0 >/dev/null 2>&1
+    else
+        location_on
+    fi
     # Force Doze (only effective while the screen is off and the phone is not charging)
     cmd deviceidle force-idle >/dev/null 2>&1
     vlog "Parking mode on"
 }
 parking_off(){
-    [ "$PARKING_MODE" = "1" ] || return 0
+    [ "$PARKING_MODE" = "1" ] || { location_on; return 0; }
     cmd deviceidle unforce >/dev/null 2>&1
-    cmd location set-location-enabled true >/dev/null 2>&1 || settings put secure location_mode 3 >/dev/null 2>&1
+    location_on
     vlog "Parking mode off"
 }
 
@@ -504,7 +546,8 @@ apply_idle_profile(){
     fi
     # WIRELESS detection needs Bluetooth, so it stays on unless KEEP_BT_IN_IDLE=0
     if [ "$KEEP_BT_IN_IDLE" = "1" ]; then bt_on; else bt_off; fi
-    battery_saver_on
+    # Battery saver restricts GPS/background work: only on battery, never while charging
+    if [ "$IDLE_BATTERY_SAVER" = "1" ] && ! is_charging; then battery_saver_on; else battery_saver_off; fi
     set_cpu_max "$IDLE_MAX_CPU_FREQ"
     charge_limit_off
     disable_bt_audio_sink
@@ -532,6 +575,8 @@ AA_DOWN_SINCE=0
 AA_RECOVERY_TRIES=0
 PAUSED=0
 DISABLE_FLAGS="/sdcard/CarOS/disable $DATADIR/disable"
+LAST_LOC_CHECK=0
+LAST_GRANT=$(date +%s)
 REAPPLY_EVERY=300   # seconds: re-apply the current profile in case something changed radios behind our back
 log "CarOS Profile Switcher service v0.2.5 started"
 
@@ -545,6 +590,7 @@ notify_bg "Started" "CarOS Profile Switcher v0.2.5 started on boot"
 
 # Grant permissions once per boot (async)
 "$MODDIR/grant_permissions.sh" &
+log_snapshot "startup"
 
 while true; do
     LOOP_COUNT=$((LOOP_COUNT + 1))
@@ -600,12 +646,26 @@ while true; do
         log "Applied $NEWSTATE profile"
         notify_bg "$NEWSTATE" "Profile changed to $NEWSTATE"
         STATE="$NEWSTATE"
+        log_snapshot "after-apply"
+        # Re-run the (idempotent) permission grants when entering a car profile, at most hourly:
+        # an Android Auto / Waze update can drop notification or location grants
+        if [ "$STATE" != "IDLE" ] && [ $((NOW - LAST_GRANT)) -ge 3600 ]; then
+            "$MODDIR/grant_permissions.sh" &
+            LAST_GRANT=$NOW
+        fi
         LAST_APPLY=$(date +%s)
         echo "{\"state\":\"$STATE\",\"timestamp\":\"$(date)\"}" > "$STATEFILE" 2>/dev/null
     elif [ $((NOW - LAST_APPLY)) -ge "$REAPPLY_EVERY" ]; then
         vlog "Re-applying $STATE profile"
         apply_profile "$STATE"
         LAST_APPLY=$(date +%s)
+        log_snapshot "re-apply"
+    fi
+
+    # Every 30 s make sure nothing switched location off behind our back
+    if [ $((NOW - LAST_LOC_CHECK)) -ge 30 ]; then
+        ensure_location
+        LAST_LOC_CHECK=$NOW
     fi
 
     aa_watchdog
