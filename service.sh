@@ -484,7 +484,7 @@ fi
 disable_lockscreen
 
 # Grant permissions once per boot (async)
-"$MODDIR/grant_permissions.sh" &
+sh "$MODDIR/grant_permissions.sh" &
 
 while true; do
     LOOP_COUNT=$((LOOP_COUNT + 1))
