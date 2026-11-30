@@ -7,6 +7,10 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 ### Added
 - `RESUME_MEDIA_PKG` / `RESUME_MEDIA_DELAY`: relaunch a media app (e.g. Plezy) and send play when the WIRED profile starts; the app is also exempted from Doze
 
+### Fixed
+- Notification-listener grants never matched any service (Android indents the `query-services` output)
+- Car detection matched any "audio" line as "Audi"; on recent Android it now reads the per-device link state, which also makes `AUDI_BT_MAC` match the masked addresses
+
 ## [0.2.5] - 2026-11-29
 
 ### Fixed
