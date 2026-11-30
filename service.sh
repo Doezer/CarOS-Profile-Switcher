@@ -352,8 +352,22 @@ bt_connected_to_audi(){
     ESCAPED_NAMES="$(echo "$AUDI_BT_NAMES" | sed 's/[].[^$\\/*]/\\&/g')"
     
     DUMP="$(dumpsys bluetooth_manager 2>/dev/null)"
+    # The name must not run into more letters: "Audi" must not match "Audio"
+    NAME_RE="($ESCAPED_NAMES)(\$|[^A-Za-z])"
     if [ -z "$DUMP" ]; then
         vlog "Bluetooth dumpsys failed, assuming disconnected"
+    elif echo "$DUMP" | grep -q 'ACL BR/EDR:'; then
+        # Recent Android: one line per device with its live link state, MAC (masked) and name
+        LINKED="$(echo "$DUMP" | grep -E 'ACL BR/EDR:(Y|N LE:Y)')"
+        if [ -n "$AUDI_BT_MAC" ] && echo "$LINKED" | grep -Eiq "$AUDI_BT_MAC|XX:XX:XX:XX:${AUDI_BT_MAC#??:??:??:??:}"; then
+            BT_CACHE=1
+            return 0
+        fi
+        # The name is what follows the last "] "
+        if [ -n "$AUDI_BT_NAMES" ] && echo "$LINKED" | sed 's/.*] //' | grep -Eiq "$NAME_RE"; then
+            BT_CACHE=1
+            return 0
+        fi
     else
         # "connected" as a word, not "disconnected" / "STATE_DISCONNECTED"
         CONN_RE='(^|[^A-Za-z])connected'
@@ -362,7 +376,7 @@ bt_connected_to_audi(){
             BT_CACHE=1
             return 0
         fi
-        if [ -n "$AUDI_BT_NAMES" ] && echo "$DUMP" | grep -Ei -A15 "($ESCAPED_NAMES)" | grep -Eiq "$CONN_RE"; then
+        if [ -n "$AUDI_BT_NAMES" ] && echo "$DUMP" | grep -Ei -A15 "$NAME_RE" | grep -Eiq "$CONN_RE"; then
             BT_CACHE=1
             return 0
         fi

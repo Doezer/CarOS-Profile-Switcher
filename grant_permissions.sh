@@ -52,8 +52,8 @@ grant_notification_permission() {
   pm grant "$package" android.permission.POST_NOTIFICATIONS 2>/dev/null
 
   # Notification listener access needs full component names (package/Class), not a bare package
-  comps="$(cmd package query-services --user 0 --brief -a android.service.notification.NotificationListenerService 2>/dev/null | grep "^$package/")"
-  [ -n "$comps" ] || comps="$(cmd package query-services --brief -a android.service.notification.NotificationListenerService 2>/dev/null | grep "^$package/")"
+  comps="$(cmd package query-services --user 0 --brief -a android.service.notification.NotificationListenerService 2>/dev/null | sed 's/^[[:space:]]*//' | grep "^$package/")"
+  [ -n "$comps" ] || comps="$(cmd package query-services --brief -a android.service.notification.NotificationListenerService 2>/dev/null | sed 's/^[[:space:]]*//' | grep "^$package/")"
   if [ -z "$comps" ]; then
     log "No notification listener service found for $package"
     return 0
