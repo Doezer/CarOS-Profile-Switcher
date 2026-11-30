@@ -114,5 +114,10 @@ log "Starting permission grants..."
 for app in $NOTIFICATION_APPS; do grant_notification_permission "$app"; done
 for app in $LOCATION_APPS; do grant_location_permission "$app"; done
 for app in $KEEP_ALIVE_APPS; do grant_keep_alive "$app"; done
+# The media app to resume in the car must not be frozen/killed while the car is off
+case "$RESUME_MEDIA_PKG" in
+  ''|*[!A-Za-z0-9._]*) ;;
+  *) grant_keep_alive "$RESUME_MEDIA_PKG" ;;
+esac
 grant_bluetooth_audio_permissions
 log "Permission grants completed (location=$(cmd location is-location-enabled 2>/dev/null | tail -n 1), enabled listeners: $(listeners_enabled))"

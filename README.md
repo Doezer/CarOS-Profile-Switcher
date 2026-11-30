@@ -347,7 +347,14 @@ PARKING_MODE=1              # no background scans/location, forced Doze while id
 AUTO_SHUTDOWN_PCT=10        # protect the battery if the car does not charge it
 DISABLE_LOCKSCREEN=1        # only works with no PIN/pattern; security trade-off
 IDLE_MAX_CPU_FREQ=1000000   # kHz, adapt to your SoC
+RESUME_MEDIA_PKG=com.edde746.plezy  # relaunch this app and press play when the wired profile starts
+RESUME_MEDIA_DELAY=15       # seconds to wait after Android Auto starts
 ```
+
+`RESUME_MEDIA_PKG` is for media apps that the car does not resume by itself (Spotify is; Plezy is not,
+because it has no MediaBrowserService). It launches the app, then sends a "play" media key. If the app
+was killed, it restarts from its home screen and cannot restore a movie on its own; the module also
+exempts that app from Doze so its process survives while the car is off.
 
 ### Touchless carbox (no working touchscreen)
 
