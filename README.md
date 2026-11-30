@@ -176,7 +176,7 @@ When enabled (`ENABLE_WIFI_AUDIO_HOTSPOT=1`), your CarOS device creates a WiFi h
 
 ```powershell
 # Set version number
-$VERSION = "0.2.4"
+$VERSION = "0.2.5"
 
 # Create release directory if it doesn't exist
 New-Item -ItemType Directory -Force -Path "rel"
@@ -192,7 +192,7 @@ Write-Host "Release created: rel/CarOS_Profile_Switcher-v$VERSION.zip"
 1. **Update Version Numbers**:
    ```bash
    # Edit module.prop
-   version=0.2.4
+   version=0.2.5
    versionCode=5  # Increment by 1
    description=... # Update changelog
    ```
@@ -200,7 +200,7 @@ Write-Host "Release created: rel/CarOS_Profile_Switcher-v$VERSION.zip"
 2. **Update Service Script Version**:
    ```bash
    # Edit service.sh (around line 257)
-   log "CarOS Profile Switcher service v0.2.4 started"
+   log "CarOS Profile Switcher service v0.2.5 started"
    ```
 
 3. **Create ZIP Archive**:
@@ -217,19 +217,19 @@ Write-Host "Release created: rel/CarOS_Profile_Switcher-v$VERSION.zip"
    ```
    CarOS_Profile_Switcher-v{VERSION}.zip
    ```
-   Example: `CarOS_Profile_Switcher-v0.2.4.zip`
+   Example: `CarOS_Profile_Switcher-v0.2.5.zip`
 
 5. **Save to Release Directory**:
    ```powershell
    # Move to rel/ directory
-   Move-Item "CarOS_Profile_Switcher-v0.2.4.zip" "rel/"
+   Move-Item "CarOS_Profile_Switcher-v0.2.5.zip" "rel/"
    ```
 
 ### Using Git Bash (Alternative)
 
 ```bash
 #!/bin/bash
-VERSION="0.2.4"
+VERSION="0.2.5"
 mkdir -p rel
 zip -r "rel/CarOS_Profile_Switcher-v${VERSION}.zip" \
     caros_config.sh \
@@ -348,6 +348,27 @@ AUTO_SHUTDOWN_PCT=10        # protect the battery if the car does not charge it
 DISABLE_LOCKSCREEN=1        # only works with no PIN/pattern; security trade-off
 IDLE_MAX_CPU_FREQ=1000000   # kHz, adapt to your SoC
 ```
+
+### Touchless carbox (no working touchscreen)
+
+Options that remove the need to touch (or remote-control) the phone while driving:
+
+```bash
+# Enable accessibility services at boot, no tap needed (Voice Access, Tasker, an auto-clicker...).
+# Exact names: settings get secure enabled_accessibility_services (after enabling them once)
+ENABLE_A11Y_SERVICES="com.example.app/.MyAccessibilityService"
+
+# Relaunch Android Auto if the USB link is up but AA is not running (3 attempts per session)
+AA_WATCHDOG=1
+AA_WATCHDOG_SECS=45
+
+# Push notifications on boot, profile changes, watchdog actions and low-battery shutdown.
+# The topic name acts as a password: pick a long random one.
+NTFY_URL="https://ntfy.sh/my-long-random-topic"
+```
+
+- **Kill switch:** create an empty file `/sdcard/CarOS/disable` (or `/data/adb/caros/disable`) and the module stops changing anything until you delete it. Any app can create the `/sdcard` one; it can only pause the module, never run code.
+- **ntfy** needs `curl` or a busybox `wget` with HTTPS support. The service tries `curl`, then Magisk's busybox. If nothing arrives, check `/data/adb/caros/log.txt` (with `VERBOSE=1`).
 
 Things the module cannot do from a shell script:
 - **Power on when the car starts.** After a shutdown the phone must boot by itself when USB power returns. This depends on the device (some ROMs/bootloaders boot on charger insertion; others need `fastboot oem off-mode-charge 0` or similar). Test it on your phone.

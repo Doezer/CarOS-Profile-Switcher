@@ -4,12 +4,16 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-29
+
 ### Fixed
 - No GPS in Waze/Maps: parking mode switched location off in the IDLE profile (re-applied every 5 min). Location is now kept on by default; `PARKING_DISABLE_LOCATION=1` restores the old behaviour. A 30 s watchdog re-enables location if anything switches it off outside that case
 - Battery saver restricted GPS in the IDLE profile: it is now only used on battery, never while charging (`IDLE_BATTERY_SAVER=0` disables it)
 - Notification-listener grants are idempotent (skipped when already enabled, components normalized) and re-checked at most hourly when entering a car profile
 
 ### Added
+- Touchless carbox options: `ENABLE_A11Y_SERVICES` (enable accessibility services at boot without touching the screen), `AA_WATCHDOG` / `AA_WATCHDOG_SECS` (relaunch Android Auto when the USB accessory link is up but AA is not running), `NTFY_URL` (ntfy push notifications on boot, profile changes, watchdog actions and low-battery shutdown)
+- Kill switch: `/sdcard/CarOS/disable` or `/data/adb/caros/disable` pauses all profile changes until removed
 - `[SNAP]` log lines (state, location, low_power, battery, USB, Android Auto, Bluetooth) at start-up, after each profile change and every 5 minutes
 
 ## [0.2.4] - 2026-11-14
