@@ -4,6 +4,11 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-11-30
+
+### Changed
+- Author metadata (`module.prop`, README, LICENSE) now uses the Doezer handle
+
 ## [0.2.6] - 2026-11-30
 
 ### Added

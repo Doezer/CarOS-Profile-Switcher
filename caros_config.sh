@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# === CarOS Profile Switcher Centralized Configuration v0.2.6 ===
+# === CarOS Profile Switcher Centralized Configuration v0.2.7 ===
 # This file contains all default configuration for the module
 # It is sourced by post-fs-data.sh and service.sh to ensure consistency
 
@@ -106,7 +106,7 @@ generate_user_config() {
 # Random hotspot password so no weak default ships
 WIFI_AUDIO_HOTSPOT_PASSWORD_GEN="$(tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 12)"
 cat <<EOF
-# === CarOS Profile Switcher Configuration v0.2.6 ===
+# === CarOS Profile Switcher Configuration v0.2.7 ===
 
 # Multiple BT names possible, separated by | (regex), ex: "Audi|AUDI MMI|MyAudi"
 AUDI_BT_NAMES="$DEFAULT_AUDI_BT_NAMES"
