@@ -118,6 +118,6 @@ Set `VERBOSE=1` for more detail. If the car is not detected, try its MAC address
 
 ## License and author
 
-MIT, see [LICENSE](LICENSE). Author: [Vincent Airiau](https://github.com/Doezer).
+MIT, see [LICENSE](LICENSE). Author: [Doezer](https://github.com/Doezer).
 
 **Note**: this module needs root and changes system behavior. Use it at your own risk.
