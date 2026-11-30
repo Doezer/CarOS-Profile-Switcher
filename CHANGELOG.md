@@ -4,6 +4,8 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-30
+
 ### Added
 - `RESUME_MEDIA_PKG` / `RESUME_MEDIA_DELAY`: relaunch a media app (e.g. Plezy) and send play when the WIRED profile starts; the app is also exempted from Doze
 

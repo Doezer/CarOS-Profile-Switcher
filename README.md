@@ -1,8 +1,12 @@
 [![Build and Release](https://github.com/Doezer/CarOS-Profile-Switcher/actions/workflows/release.yml/badge.svg)](https://github.com/Doezer/CarOS-Profile-Switcher/actions/workflows/release.yml)
 
+<p align="center"><img src="assets/banner.svg" alt="CarOS Profile Switcher: turn an old rooted phone into an Android Auto carbox" width="100%"></p>
+
 # CarOS Profile Switcher
 
 A Magisk module that switches an Android phone between profiles depending on Android Auto (wired or wireless) and manages its resources for in-car use. It also works as a **carbox**: an old rooted phone that stays plugged in the car and acts as a fixed Android Auto head.
+
+<!-- TODO: add a screenshot or GIF of the carbox in the car here, e.g. ![Carbox in the car](assets/demo.gif) -->
 
 ## Profiles
 
