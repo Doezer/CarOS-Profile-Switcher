@@ -18,13 +18,13 @@ CarOS Profile Switcher Build Script
 Usage: .\build.ps1 [-Version <version>] [-Help]
 
 Options:
-  -Version   Specify version number (e.g., "0.2.4")
+  -Version   Specify version number (e.g., "0.2.5")
              If not provided, will extract from module.prop
   -Help      Show this help message
 
 Examples:
   .\build.ps1                    # Auto-detect version from module.prop
-  .\build.ps1 -Version "0.2.4"   # Build with specific version
+  .\build.ps1 -Version "0.2.5"   # Build with specific version
 
 The script will:
 1. Read or use the provided version number

@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# === CarOS Profile Switcher Centralized Configuration v0.2.4 ===
+# === CarOS Profile Switcher Centralized Configuration v0.2.5 ===
 # This file contains all default configuration for the module
 # It is sourced by post-fs-data.sh and service.sh to ensure consistency
 
@@ -63,8 +63,14 @@ DEFAULT_WIFI_AUDIO_HOTSPOT_PASSWORD=""
 DEFAULT_ENABLE_WIRELESS_PROFILE=1
 
 # Carbox / parking mode (applies in IDLE only; all best effort)
-# 1 = cut background scans, location and force Doze while the car is off
+# 1 = cut background scans and force Doze while the car is off
 DEFAULT_PARKING_MODE=0
+# Parking mode: also switch location (GPS) off while idle. Default 0 because navigation
+# apps (Waze/Maps) then have no GPS whenever the phone is not in a detected car profile.
+DEFAULT_PARKING_DISABLE_LOCATION=0
+# IDLE: battery saver only while running on battery (1), or never (0).
+# Battery saver restricts GPS/background work, so it is never used while charging.
+DEFAULT_IDLE_BATTERY_SAVER=1
 # Shut the phone down when idle, unplugged and battery is below this % (0 = disabled)
 DEFAULT_AUTO_SHUTDOWN_PCT=0
 # Remove the lock screen at boot so Android Auto can start unattended (1 = enable).
@@ -76,6 +82,21 @@ DEFAULT_DISABLE_LOCKSCREEN=0
 DEFAULT_RESUME_MEDIA_PKG=""
 # Seconds to wait after entering WIRED before relaunching it (lets Android Auto settle)
 DEFAULT_RESUME_MEDIA_DELAY=15
+# Touchless carbox: accessibility services to enable at boot, without touching the screen.
+# Space-separated list of package/.ServiceClass (e.g. Voice Access, Tasker, an auto-clicker).
+# Find the exact name with: settings get secure enabled_accessibility_services
+DEFAULT_ENABLE_A11Y_SERVICES=""
+
+# Android Auto watchdog: if the phone is in USB accessory mode (car link) but Android Auto
+# is not running after AA_WATCHDOG_SECS seconds, relaunch it (then force-stop + relaunch,
+# at most 3 attempts per USB session). 1 = enable
+DEFAULT_AA_WATCHDOG=0
+DEFAULT_AA_WATCHDOG_SECS=45
+
+# Push notifications via ntfy (https://ntfy.sh or self-hosted), e.g. "https://ntfy.sh/my-secret-topic".
+# Sent on boot, profile changes, watchdog actions and low-battery shutdown. Empty = disabled.
+# Needs curl or a busybox wget with HTTPS support; the topic name acts as a password.
+DEFAULT_NTFY_URL=""
 
 # Verbose logs
 DEFAULT_VERBOSE=1
@@ -85,7 +106,7 @@ generate_user_config() {
 # Random hotspot password so no weak default ships
 WIFI_AUDIO_HOTSPOT_PASSWORD_GEN="$(tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c 12)"
 cat <<EOF
-# === CarOS Profile Switcher Configuration v0.2.4 ===
+# === CarOS Profile Switcher Configuration v0.2.5 ===
 
 # Multiple BT names possible, separated by | (regex), ex: "Audi|AUDI MMI|MyAudi"
 AUDI_BT_NAMES="$DEFAULT_AUDI_BT_NAMES"
@@ -140,6 +161,10 @@ ENABLE_WIRELESS_PROFILE=$DEFAULT_ENABLE_WIRELESS_PROFILE
 
 # Carbox / parking mode (IDLE only, best effort)
 PARKING_MODE=$DEFAULT_PARKING_MODE
+# Parking mode: also switch location (GPS) off while idle (0 = keep location on)
+PARKING_DISABLE_LOCATION=$DEFAULT_PARKING_DISABLE_LOCATION
+# IDLE: battery saver only while on battery (never while charging); 0 = never
+IDLE_BATTERY_SAVER=$DEFAULT_IDLE_BATTERY_SAVER
 # Shut down when idle, unplugged and below this battery % (0 = disabled)
 AUTO_SHUTDOWN_PCT=$DEFAULT_AUTO_SHUTDOWN_PCT
 # Remove the lock screen at boot (only works without PIN/pattern/password)
@@ -148,6 +173,15 @@ DISABLE_LOCKSCREEN=$DEFAULT_DISABLE_LOCKSCREEN
 # Media app to relaunch and resume when the WIRED profile starts (empty = off)
 RESUME_MEDIA_PKG=$DEFAULT_RESUME_MEDIA_PKG
 RESUME_MEDIA_DELAY=$DEFAULT_RESUME_MEDIA_DELAY
+# Touchless carbox: accessibility services enabled at boot (space-separated pkg/.Service)
+ENABLE_A11Y_SERVICES="$DEFAULT_ENABLE_A11Y_SERVICES"
+
+# Android Auto watchdog (relaunch AA if the USB link is up but AA is not running)
+AA_WATCHDOG=$DEFAULT_AA_WATCHDOG
+AA_WATCHDOG_SECS=$DEFAULT_AA_WATCHDOG_SECS
+
+# ntfy push notifications, e.g. "https://ntfy.sh/my-secret-topic" (empty = disabled)
+NTFY_URL="$DEFAULT_NTFY_URL"
 
 # Verbose logs
 VERBOSE=$DEFAULT_VERBOSE
@@ -174,19 +208,27 @@ apply_defaults() {
   : "${WIFI_AUDIO_HOTSPOT_PASSWORD:=$DEFAULT_WIFI_AUDIO_HOTSPOT_PASSWORD}"
   : "${ENABLE_WIRELESS_PROFILE:=$DEFAULT_ENABLE_WIRELESS_PROFILE}"
   : "${PARKING_MODE:=$DEFAULT_PARKING_MODE}"
+  : "${PARKING_DISABLE_LOCATION:=$DEFAULT_PARKING_DISABLE_LOCATION}"
+  : "${IDLE_BATTERY_SAVER:=$DEFAULT_IDLE_BATTERY_SAVER}"
   : "${AUTO_SHUTDOWN_PCT:=$DEFAULT_AUTO_SHUTDOWN_PCT}"
   : "${DISABLE_LOCKSCREEN:=$DEFAULT_DISABLE_LOCKSCREEN}"
   : "${RESUME_MEDIA_PKG:=$DEFAULT_RESUME_MEDIA_PKG}"
   : "${RESUME_MEDIA_DELAY:=$DEFAULT_RESUME_MEDIA_DELAY}"
+  : "${ENABLE_A11Y_SERVICES:=$DEFAULT_ENABLE_A11Y_SERVICES}"
+  : "${AA_WATCHDOG:=$DEFAULT_AA_WATCHDOG}"
+  : "${AA_WATCHDOG_SECS:=$DEFAULT_AA_WATCHDOG_SECS}"
+  : "${NTFY_URL:=$DEFAULT_NTFY_URL}"
   : "${VERBOSE:=$DEFAULT_VERBOSE}"
 
   # Numeric options are written to sysfs / compared as numbers: reject anything else
   case "$IDLE_MAX_CPU_FREQ" in *[!0-9]*) IDLE_MAX_CPU_FREQ="" ;; esac
   case "$AUTO_SHUTDOWN_PCT" in ''|*[!0-9]*) AUTO_SHUTDOWN_PCT=0 ;; esac
+  case "$AA_WATCHDOG_SECS" in ''|*[!0-9]*) AA_WATCHDOG_SECS=45 ;; esac
+  [ "$AA_WATCHDOG_SECS" -lt 10 ] && AA_WATCHDOG_SECS=10
 }
 
 # Config keys that load_config accepts (anything else in a config file is ignored)
-CONFIG_KEYS="AUDI_BT_NAMES AUDI_BT_MAC ALLOW_BT_IN_WIRED DATA_OFF_OUTSIDE KEEP_DATA_IN_CAR IDLE_MAX_CPU_FREQ LIMIT_QUICK_CHARGE_WIRED SET_NOVA_DEFAULT KEEP_WIFI_IN_WIRED KEEP_WIFI_IN_IDLE KEEP_BT_IN_IDLE AUTO_GRANT_PERMISSIONS ENABLE_BT_AUDIO_SINK ENABLE_WIFI_AUDIO_HOTSPOT WIFI_AUDIO_HOTSPOT_SSID WIFI_AUDIO_HOTSPOT_PASSWORD ENABLE_WIRELESS_PROFILE PARKING_MODE AUTO_SHUTDOWN_PCT DISABLE_LOCKSCREEN RESUME_MEDIA_PKG RESUME_MEDIA_DELAY VERBOSE"
+CONFIG_KEYS="AUDI_BT_NAMES AUDI_BT_MAC ALLOW_BT_IN_WIRED DATA_OFF_OUTSIDE KEEP_DATA_IN_CAR IDLE_MAX_CPU_FREQ LIMIT_QUICK_CHARGE_WIRED SET_NOVA_DEFAULT KEEP_WIFI_IN_WIRED KEEP_WIFI_IN_IDLE KEEP_BT_IN_IDLE AUTO_GRANT_PERMISSIONS ENABLE_BT_AUDIO_SINK ENABLE_WIFI_AUDIO_HOTSPOT WIFI_AUDIO_HOTSPOT_SSID WIFI_AUDIO_HOTSPOT_PASSWORD ENABLE_WIRELESS_PROFILE PARKING_MODE PARKING_DISABLE_LOCATION IDLE_BATTERY_SAVER AUTO_SHUTDOWN_PCT DISABLE_LOCKSCREEN RESUME_MEDIA_PKG RESUME_MEDIA_DELAY ENABLE_A11Y_SERVICES AA_WATCHDOG AA_WATCHDOG_SECS NTFY_URL VERBOSE"
 
 # Safely load a KEY=VALUE config file WITHOUT sourcing it: the file may live on
 # /sdcard (writable by any app) while this code runs as root. Only whitelisted keys

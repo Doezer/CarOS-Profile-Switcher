@@ -20,12 +20,12 @@ CarOS Profile Switcher Build Script
 Usage: ./build.sh [version]
 
 Arguments:
-  version    Optional version number (e.g., "0.2.4")
+  version    Optional version number (e.g., "0.2.5")
              If not provided, will extract from module.prop
 
 Examples:
   ./build.sh              # Auto-detect version from module.prop
-  ./build.sh 0.2.4        # Build with specific version
+  ./build.sh 0.2.5        # Build with specific version
 
 The script will:
 1. Read or use the provided version number

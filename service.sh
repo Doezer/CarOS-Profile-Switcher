@@ -114,6 +114,44 @@ bt_off(){
 battery_saver_on(){ cmd power set-mode 1 >/dev/null 2>&1 || settings put global low_power 1 >/dev/null 2>&1 || error_log "Failed to enable battery saver"; }
 battery_saver_off(){ cmd power set-mode 0 >/dev/null 2>&1 || settings put global low_power 0 >/dev/null 2>&1 || error_log "Failed to disable battery saver"; }
 
+is_charging(){
+    read -r _st < /sys/class/power_supply/battery/status 2>/dev/null
+    case "$_st" in Charging|Full) return 0 ;; esac
+    return 1
+}
+
+# Location (GPS) state: "true" / "false" / "unknown"
+location_state(){
+    _l="$(cmd location is-location-enabled 2>/dev/null | tail -n 1)"
+    case "$_l" in
+        true|false) echo "$_l"; return 0 ;;
+    esac
+    case "$(settings get secure location_mode 2>/dev/null)" in
+        0) echo false ;;
+        1|2|3) echo true ;;
+        *) echo unknown ;;
+    esac
+}
+location_on(){
+    cmd location set-location-enabled true >/dev/null 2>&1 || settings put secure location_mode 3 >/dev/null 2>&1
+}
+# Navigation apps need GPS: re-enable location if something switched it off
+ensure_location(){
+    [ "$(location_state)" = "false" ] || return 0
+    # Only parking mode with PARKING_DISABLE_LOCATION=1 may keep it off, and only while idle
+    [ "$STATE" = "IDLE" ] && [ "$PARKING_MODE" = "1" ] && [ "$PARKING_DISABLE_LOCATION" = "1" ] && return 0
+    log "[WARN] Location was OFF in $STATE profile, re-enabling"
+    location_on
+}
+
+# One-line snapshot of everything relevant to GPS / profile problems
+log_snapshot(){
+    BATLVL=""; BATST=""
+    read -r BATLVL < /sys/class/power_supply/battery/capacity 2>/dev/null
+    read -r BATST < /sys/class/power_supply/battery/status 2>/dev/null
+    log "[SNAP] $1 state=$STATE location=$(location_state) location_mode=$(settings get secure location_mode 2>/dev/null) low_power=$(settings get global low_power 2>/dev/null) battery=${BATLVL}%/${BATST} usb=$(getprop sys.usb.state 2>/dev/null) aa=$(pidof com.google.android.projection.gearhead >/dev/null 2>&1 && echo 1 || echo 0) bt_audi=$(bt_connected_to_audi && echo 1 || echo 0)"
+}
+
 # Cluster-aware: each cpufreq policy (little/big cores) has its own frequency table
 # (the cpuN/cpufreq entries are symlinks to these policy directories, so the glob
 # below visits every policy at least once; writing twice is harmless).
@@ -349,15 +387,19 @@ parking_on(){
     [ "$PARKING_MODE" = "1" ] || return 0
     settings put global wifi_scan_always_enabled 0 >/dev/null 2>&1
     settings put global ble_scan_always_enabled 0 >/dev/null 2>&1
-    cmd location set-location-enabled false >/dev/null 2>&1 || settings put secure location_mode 0 >/dev/null 2>&1
+    if [ "$PARKING_DISABLE_LOCATION" = "1" ]; then
+        cmd location set-location-enabled false >/dev/null 2>&1 || settings put secure location_mode 0 >/dev/null 2>&1
+    else
+        location_on
+    fi
     # Force Doze (only effective while the screen is off and the phone is not charging)
     cmd deviceidle force-idle >/dev/null 2>&1
     vlog "Parking mode on"
 }
 parking_off(){
-    [ "$PARKING_MODE" = "1" ] || return 0
+    [ "$PARKING_MODE" = "1" ] || { location_on; return 0; }
     cmd deviceidle unforce >/dev/null 2>&1
-    cmd location set-location-enabled true >/dev/null 2>&1 || settings put secure location_mode 3 >/dev/null 2>&1
+    location_on
     vlog "Parking mode off"
 }
 
@@ -374,6 +416,7 @@ check_auto_shutdown(){
     case "$LEVEL" in ''|*[!0-9]*) return 0 ;; esac
     if [ "$LEVEL" -lt "$AUTO_SHUTDOWN_PCT" ]; then
         log "Battery at ${LEVEL}% (< ${AUTO_SHUTDOWN_PCT}%) and not charging: shutting down"
+        notify "Shutdown" "Battery at ${LEVEL}% and not charging: shutting down"
         reboot -p >/dev/null 2>&1 || svc power shutdown >/dev/null 2>&1
     fi
 }
@@ -414,6 +457,86 @@ resume_media_app(){
     ) &
 }
 
+# --- Touchless carbox helpers ------------------------------------------------------
+# Push notification through ntfy (curl, else a busybox wget). Titles must stay ASCII (HTTP header).
+notify(){
+    [ -n "$NTFY_URL" ] || return 0
+    case "$NTFY_URL" in http://*|https://*) ;; *) return 0 ;; esac
+    _title="CarOS $(getprop ro.product.model 2>/dev/null): $1"
+    _msg="$2"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsS -m 15 -H "Title: $_title" -d "$_msg" "$NTFY_URL" >/dev/null 2>&1 && return 0
+    fi
+    for _bb in busybox /data/adb/magisk/busybox /data/adb/ksu/bin/busybox; do
+        if command -v "$_bb" >/dev/null 2>&1 || [ -x "$_bb" ]; then
+            "$_bb" wget -q -T 15 -O /dev/null --header "Title: $_title" --post-data "$_msg" "$NTFY_URL" >/dev/null 2>&1 && return 0
+        fi
+    done
+    vlog "ntfy notification failed (no curl / busybox wget with HTTPS?): $1"
+    return 1
+}
+# Same, without blocking the main loop
+notify_bg(){ ( notify "$@" ) >/dev/null 2>&1 & }
+
+# Enable accessibility services (Voice Access, Tasker, auto-clickers...) without touching the screen
+enable_a11y_services(){
+    [ -n "$ENABLE_A11Y_SERVICES" ] || return 0
+    cur="$(settings get secure enabled_accessibility_services 2>/dev/null)"
+    case "$cur" in null) cur="" ;; esac
+    changed=0
+    set -f
+    for comp in $ENABLE_A11Y_SERVICES; do
+        case "$comp" in
+            */*) ;;
+            *) error_log "Invalid accessibility service '$comp' (expected package/.Service)"; continue ;;
+        esac
+        case "$comp" in *[!A-Za-z0-9._\$/]*) error_log "Invalid characters in accessibility service '$comp'"; continue ;; esac
+        case ":$cur:" in
+            *":$comp:"*) ;;
+            *) cur="${cur:+$cur:}$comp"; changed=1 ;;
+        esac
+    done
+    set +f
+    if [ "$changed" = "1" ]; then
+        if settings put secure enabled_accessibility_services "$cur" >/dev/null 2>&1; then
+            log "Accessibility services enabled: $ENABLE_A11Y_SERVICES"
+        else
+            error_log "Could not enable accessibility services"
+        fi
+    fi
+    [ "$(settings get secure accessibility_enabled 2>/dev/null)" = "1" ] || settings put secure accessibility_enabled 1 >/dev/null 2>&1
+    return 0
+}
+
+# Android Auto watchdog: USB accessory link is up but Android Auto is not running
+AA_PKG=com.google.android.projection.gearhead
+aa_launch(){
+    ACT="$(cmd package resolve-activity --brief -c android.intent.category.LAUNCHER -p "$AA_PKG" 2>/dev/null | tail -n 1)"
+    case "$ACT" in
+        "$AA_PKG"/*) am start -n "$ACT" >/dev/null 2>&1 && return 0 ;;
+    esac
+    monkey -p "$AA_PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+}
+aa_watchdog(){
+    [ "$AA_WATCHDOG" = "1" ] || return 0
+    if usb_connected && ! aa_process_active; then
+        [ "$AA_DOWN_SINCE" -gt 0 ] || AA_DOWN_SINCE=$(date +%s)
+        if [ $(($(date +%s) - AA_DOWN_SINCE)) -ge "$AA_WATCHDOG_SECS" ] && [ "$AA_RECOVERY_TRIES" -lt 3 ]; then
+            AA_RECOVERY_TRIES=$((AA_RECOVERY_TRIES + 1))
+            log "Watchdog: USB accessory link up but Android Auto not running, recovery attempt $AA_RECOVERY_TRIES/3"
+            [ "$AA_RECOVERY_TRIES" -gt 1 ] && am force-stop "$AA_PKG" >/dev/null 2>&1
+            aa_launch
+            notify_bg "AA watchdog" "Android Auto relaunched (attempt $AA_RECOVERY_TRIES/3)"
+            AA_DOWN_SINCE=$(date +%s)
+            AA_CACHE=""
+        fi
+    else
+        # USB link down, or Android Auto is running: all good, reset the counters
+        AA_DOWN_SINCE=0
+        AA_RECOVERY_TRIES=0
+    fi
+}
+
 # --- Profiles ---------------------------------------------------------------------
 apply_wired_profile(){
     apply_data
@@ -450,7 +573,8 @@ apply_idle_profile(){
     fi
     # WIRELESS detection needs Bluetooth, so it stays on unless KEEP_BT_IN_IDLE=0
     if [ "$KEEP_BT_IN_IDLE" = "1" ]; then bt_on; else bt_off; fi
-    battery_saver_on
+    # Battery saver restricts GPS/background work: only on battery, never while charging
+    if [ "$IDLE_BATTERY_SAVER" = "1" ] && ! is_charging; then battery_saver_on; else battery_saver_off; fi
     set_cpu_max "$IDLE_MAX_CPU_FREQ"
     charge_limit_off
     disable_bt_audio_sink
@@ -474,17 +598,26 @@ BT_CACHE=""
 BT_CACHE_TIME=0
 LAST_APPLY=0
 LAST_SHUTDOWN_CHECK=0
+AA_DOWN_SINCE=0
+AA_RECOVERY_TRIES=0
+PAUSED=0
+DISABLE_FLAGS="/sdcard/CarOS/disable $DATADIR/disable"
+LAST_LOC_CHECK=0
+LAST_GRANT=$(date +%s)
 REAPPLY_EVERY=300   # seconds: re-apply the current profile in case something changed radios behind our back
-log "CarOS Profile Switcher service v0.2.4 started"
+log "CarOS Profile Switcher service v0.2.5 started"
 
 if [ "$ENABLE_WIRELESS_PROFILE" = "1" ] && [ "$KEEP_WIFI_IN_IDLE" != "1" ]; then
     log "[WARN] Wireless Android Auto needs WiFi before the phone connects: set KEEP_WIFI_IN_IDLE=1, or ENABLE_WIRELESS_PROFILE=0 for a wired-only setup"
 fi
 
 disable_lockscreen
+enable_a11y_services
+notify_bg "Started" "CarOS Profile Switcher v0.2.5 started on boot"
 
 # Grant permissions once per boot (async)
 sh "$MODDIR/grant_permissions.sh" &
+log_snapshot "startup"
 
 while true; do
     LOOP_COUNT=$((LOOP_COUNT + 1))
@@ -494,6 +627,23 @@ while true; do
     if [ $((LOOP_COUNT % 100)) -eq 0 ]; then
         log "Service alive, loop #$LOOP_COUNT, state $STATE"
         rotate_log
+        read_config
+        enable_a11y_services
+    fi
+
+    # Kill switch: create /sdcard/CarOS/disable (or /data/adb/caros/disable) to pause the module
+    if [ -e /sdcard/CarOS/disable ] || [ -e "$DATADIR/disable" ]; then
+        if [ "$PAUSED" = "0" ]; then
+            log "Disable file found: module paused (no profile changes) until it is removed"
+            notify_bg "Paused" "Disable file found, profile switching paused"
+            PAUSED=1
+        fi
+        sleep 10
+        continue
+    elif [ "$PAUSED" = "1" ]; then
+        log "Disable file removed: module resumed"
+        PAUSED=0
+        STATE=""
         read_config
     fi
 
@@ -522,14 +672,31 @@ while true; do
         # Screen off only on a real transition (not on the periodic re-apply)
         [ "$NEWSTATE" = "IDLE" ] || screen_off
         log "Applied $NEWSTATE profile"
+        notify_bg "$NEWSTATE" "Profile changed to $NEWSTATE"
         STATE="$NEWSTATE"
+        log_snapshot "after-apply"
+        # Re-run the (idempotent) permission grants when entering a car profile, at most hourly:
+        # an Android Auto / Waze update can drop notification or location grants
+        if [ "$STATE" != "IDLE" ] && [ $((NOW - LAST_GRANT)) -ge 3600 ]; then
+            sh "$MODDIR/grant_permissions.sh" &
+            LAST_GRANT=$NOW
+        fi
         LAST_APPLY=$(date +%s)
         echo "{\"state\":\"$STATE\",\"timestamp\":\"$(date)\"}" > "$STATEFILE" 2>/dev/null
     elif [ $((NOW - LAST_APPLY)) -ge "$REAPPLY_EVERY" ]; then
         vlog "Re-applying $STATE profile"
         apply_profile "$STATE"
         LAST_APPLY=$(date +%s)
+        log_snapshot "re-apply"
     fi
+
+    # Every 30 s make sure nothing switched location off behind our back
+    if [ $((NOW - LAST_LOC_CHECK)) -ge 30 ]; then
+        ensure_location
+        LAST_LOC_CHECK=$NOW
+    fi
+
+    aa_watchdog
 
     if [ "$STATE" = "IDLE" ]; then
         # Poll less often (and run fewer dumpsys) while the car is off

@@ -32,18 +32,44 @@ KEEP_ALIVE_APPS="com.google.android.projection.gearhead com.google.android.apps.
 PACKAGES="$(pm list packages 2>/dev/null)"
 is_installed() { echo "$PACKAGES" | grep -q "^package:$1$"; }
 
-# Grant notification access to an app
+# Components currently allowed as notification listeners (colon-separated, flattened)
+listeners_enabled() { settings get secure enabled_notification_listeners 2>/dev/null; }
+
+# True when the component is already an enabled notification listener
+listener_allowed() {
+  case ":$(listeners_enabled):" in
+    *":$1:"*) return 0 ;;
+  esac
+  return 1
+}
+
+# Grant notification access to an app (idempotent: nothing is touched when already granted)
 grant_notification_permission() {
   package="$1"
   is_installed "$package" || return 0
-  log "Granting notification access to $package"
 
-  # Runtime permission (Android 13+)
+  # Runtime permission (Android 13+); pm grant is a no-op when already granted
   pm grant "$package" android.permission.POST_NOTIFICATIONS 2>/dev/null
 
   # Notification listener access needs full component names (package/Class), not a bare package
-  for comp in $(cmd package query-services --brief -a android.service.notification.NotificationListenerService 2>/dev/null | grep "^$package/"); do
-    cmd notification allow_listener "$comp" 2>/dev/null
+  comps="$(cmd package query-services --user 0 --brief -a android.service.notification.NotificationListenerService 2>/dev/null | grep "^$package/")"
+  [ -n "$comps" ] || comps="$(cmd package query-services --brief -a android.service.notification.NotificationListenerService 2>/dev/null | grep "^$package/")"
+  if [ -z "$comps" ]; then
+    log "No notification listener service found for $package"
+    return 0
+  fi
+  for comp in $comps; do
+    # query-services may print the short form (pkg/.Class); settings stores pkg/pkg.Class
+    full="$comp"
+    case "${comp#*/}" in .*) full="$package/$package${comp#*/}" ;; esac
+    if listener_allowed "$full"; then
+      continue
+    fi
+    log "Allowing notification listener $full"
+    cmd notification allow_listener "$full" 2>/dev/null
+    if ! listener_allowed "$full"; then
+      log "[WARN] $full still not in enabled_notification_listeners after allow_listener"
+    fi
   done
 }
 
@@ -51,7 +77,6 @@ grant_notification_permission() {
 grant_location_permission() {
   package="$1"
   is_installed "$package" || return 0
-  log "Granting location access to $package"
 
   pm grant "$package" android.permission.ACCESS_FINE_LOCATION 2>/dev/null
   pm grant "$package" android.permission.ACCESS_COARSE_LOCATION 2>/dev/null
@@ -65,7 +90,6 @@ grant_location_permission() {
 grant_keep_alive() {
   package="$1"
   is_installed "$package" || return 0
-  log "Exempting $package from Doze / background limits"
   cmd deviceidle whitelist "+$package" >/dev/null 2>&1
   cmd appops set "$package" RUN_ANY_IN_BACKGROUND allow 2>/dev/null
   cmd appops set "$package" RUN_IN_BACKGROUND allow 2>/dev/null
@@ -96,4 +120,4 @@ case "$RESUME_MEDIA_PKG" in
   *) grant_keep_alive "$RESUME_MEDIA_PKG" ;;
 esac
 grant_bluetooth_audio_permissions
-log "Permission grants completed"
+log "Permission grants completed (location=$(cmd location is-location-enabled 2>/dev/null | tail -n 1), enabled listeners: $(listeners_enabled))"
