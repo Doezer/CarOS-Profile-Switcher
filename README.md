@@ -92,7 +92,7 @@ DASHCAM_PKG=com.helge.droiddashcam   # any dashcam app
 DASHCAM_DELAY=10                     # seconds after entering WIRED
 ```
 
-`ENABLE_DASHCAM`, `DASHCAM_PKG`, `RESUME_MEDIA_PKG` and `AUTO_GRANT_PERMISSIONS` are only read from `/data/adb/caros/config.env` (root-owned): `/sdcard/CarOS/config.env` is writable by any app, so it cannot decide which app gets root-granted permissions.
+`ENABLE_DASHCAM`, `DASHCAM_PKG`, `RESUME_MEDIA_PKG`, `ENABLE_A11Y_SERVICES`, `NTFY_URL` and `AUTO_GRANT_PERMISSIONS` are only read from `/data/adb/caros/config.env` (root-owned): `/sdcard/CarOS/config.env` is writable by any app, so it cannot decide which app gets root-granted permissions.
 
 Settings inside the app (start recording on launch, wake lock, storage cap, destination folder) are not touched: set them once, with a mouse if needed.
 

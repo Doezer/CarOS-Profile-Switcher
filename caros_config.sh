@@ -265,7 +265,7 @@ load_config() {
 
 # Keys that decide which app root grants permissions to or launches. /sdcard/CarOS/config.env is
 # writable by any app with storage access, so these are only honoured from the root-owned file.
-TRUSTED_KEYS="AUTO_GRANT_PERMISSIONS RESUME_MEDIA_PKG ENABLE_DASHCAM DASHCAM_PKG"
+TRUSTED_KEYS="AUTO_GRANT_PERMISSIONS RESUME_MEDIA_PKG ENABLE_DASHCAM DASHCAM_PKG ENABLE_A11Y_SERVICES NTFY_URL"
 
 # Call after loading the /sdcard config: drop whatever it set for the trusted keys and
 # re-read them from the root-owned file given as $1 (missing there = default).
