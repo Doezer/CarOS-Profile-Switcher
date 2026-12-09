@@ -13,6 +13,7 @@ USERCONF=/sdcard/CarOS/config.env
 [ -f "$MODDIR/caros_config.sh" ] && . "$MODDIR/caros_config.sh"
 load_config "$CONFFILE"
 load_config "$USERCONF"
+pin_trusted_config "$CONFFILE"
 apply_defaults 2>/dev/null || true
 
 # Check if permission management is enabled

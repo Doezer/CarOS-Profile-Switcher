@@ -36,6 +36,7 @@ fi
 read_config(){
     load_config "$CONFFILE"
     load_config "$USERCONF"
+    pin_trusted_config "$CONFFILE"
     apply_defaults
 }
 
