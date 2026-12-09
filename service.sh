@@ -471,6 +471,48 @@ resume_media_app(){
     ) &
 }
 
+# Dashcam mode: launch the chosen dashcam app in the car and relaunch it if it dies.
+# The package comes from a config file that apps can write: validate it strictly.
+dashcam_valid(){
+    [ "$ENABLE_DASHCAM" = "1" ] && [ -n "$DASHCAM_PKG" ] || return 1
+    case "$DASHCAM_PKG" in
+        *[!A-Za-z0-9._]*) error_log "DASHCAM_PKG is not a valid package name, ignored"; return 1 ;;
+    esac
+    return 0
+}
+
+dashcam_launch(){
+    dashcam_valid || return 0
+    if ! pm path "$DASHCAM_PKG" >/dev/null 2>&1; then
+        error_log "Dashcam: $DASHCAM_PKG is not installed"
+        return 0
+    fi
+    log "Dashcam: launching $DASHCAM_PKG"
+    monkey -p "$DASHCAM_PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 \
+        || error_log "Dashcam: could not launch $DASHCAM_PKG"
+}
+
+dashcam_start(){
+    dashcam_valid || return 0
+    case "$DASHCAM_DELAY" in ''|*[!0-9]*) DASHCAM_DELAY=10 ;; esac
+    (
+        sleep "$DASHCAM_DELAY"
+        # Give up if the car went away in the meantime
+        usb_connected || exit 0
+        dashcam_launch
+    ) &
+}
+
+# Called every few seconds in a car profile: relaunch the app if its process is gone
+dashcam_watchdog(){
+    dashcam_valid || return 0
+    [ $((NOW - LAST_DASHCAM_CHECK)) -ge 60 ] || return 0
+    LAST_DASHCAM_CHECK=$NOW
+    pidof "$DASHCAM_PKG" >/dev/null 2>&1 && return 0
+    log "Dashcam: $DASHCAM_PKG is not running, relaunching"
+    dashcam_launch
+}
+
 # --- Touchless carbox helpers ------------------------------------------------------
 # Push notification through ntfy (curl, else a busybox wget). Titles must stay ASCII (HTTP header).
 notify(){
@@ -617,6 +659,7 @@ AA_RECOVERY_TRIES=0
 PAUSED=0
 DISABLE_FLAGS="/sdcard/CarOS/disable $DATADIR/disable"
 LAST_LOC_CHECK=0
+LAST_DASHCAM_CHECK=0
 LAST_GRANT=$(date +%s)
 REAPPLY_EVERY=300   # seconds: re-apply the current profile in case something changed radios behind our back
 log "CarOS Profile Switcher service v0.2.7 started"
@@ -682,7 +725,11 @@ while true; do
     if [ "$NEWSTATE" != "$STATE" ]; then
         log "State change: $STATE -> $NEWSTATE"
         apply_profile "$NEWSTATE"
-        [ "$NEWSTATE" = "WIRED" ] && resume_media_app
+        if [ "$NEWSTATE" = "WIRED" ]; then
+            resume_media_app
+            dashcam_start
+            LAST_DASHCAM_CHECK=$NOW
+        fi
         # Screen off only on a real transition (not on the periodic re-apply)
         [ "$NEWSTATE" = "IDLE" ] || screen_off
         log "Applied $NEWSTATE profile"
@@ -711,6 +758,7 @@ while true; do
     fi
 
     aa_watchdog
+    [ "$STATE" = "WIRED" ] && dashcam_watchdog
 
     if [ "$STATE" = "IDLE" ]; then
         # Poll less often (and run fewer dumpsys) while the car is off

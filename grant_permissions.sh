@@ -119,5 +119,35 @@ case "$RESUME_MEDIA_PKG" in
   ''|*[!A-Za-z0-9._]*) ;;
   *) grant_keep_alive "$RESUME_MEDIA_PKG" ;;
 esac
+
+# Dashcam app: everything it asks for on first launch, so nothing needs a tap in the car.
+# Covers runtime permissions, overlay, all-files access, Doze/background, and the system
+# "remove permissions / pause app activity if unused" behaviours. Failures are harmless
+# (a permission the app does not declare, or an Android version without that command).
+grant_dashcam() {
+  [ "$ENABLE_DASHCAM" = "1" ] || return 0
+  case "$DASHCAM_PKG" in ''|*[!A-Za-z0-9._]*) return 0 ;; esac
+  package="$DASHCAM_PKG"
+  is_installed "$package" || { log "Dashcam: $package is not installed"; return 0; }
+  log "Granting dashcam permissions to $package"
+  for perm in CAMERA RECORD_AUDIO ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION \
+              POST_NOTIFICATIONS BLUETOOTH_CONNECT BLUETOOTH_SCAN READ_MEDIA_VIDEO READ_MEDIA_IMAGES \
+              READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+    pm grant "$package" "android.permission.$perm" 2>/dev/null
+  done
+  # Draw over other apps (keeps background recording stable), all-files access (no folder picker)
+  cmd appops set "$package" SYSTEM_ALERT_WINDOW allow 2>/dev/null
+  cmd appops set "$package" MANAGE_EXTERNAL_STORAGE allow 2>/dev/null
+  cmd appops set "$package" CAMERA allow 2>/dev/null
+  cmd appops set "$package" RECORD_AUDIO allow 2>/dev/null
+  # Never revoke permissions, delete temp files or hibernate the app when "unused"
+  cmd appops set "$package" AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore 2>/dev/null
+  cmd app_hibernation set-state "$package" false 2>/dev/null
+  # Doze / background restrictions
+  grant_keep_alive "$package"
+  cmd appops set "$package" START_FOREGROUND allow 2>/dev/null
+}
+
 grant_bluetooth_audio_permissions
+grant_dashcam
 log "Permission grants completed (location=$(cmd location is-location-enabled 2>/dev/null | tail -n 1), enabled listeners: $(listeners_enabled))"

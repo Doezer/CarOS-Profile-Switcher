@@ -84,6 +84,16 @@ RESUME_MEDIA_DELAY=15       # seconds to wait after Android Auto starts
 
 The app is also exempted from Doze so it survives while the car is off. If it was killed it restarts on its home screen and cannot restore a movie by itself.
 
+**Dashcam.** Opt-in: the module launches a dashcam app of your choice when the WIRED profile starts, and relaunches it if it dies. The app does the recording (loop, impact detection, storage limit); the module grants its permissions (camera, microphone, location, notifications, Bluetooth, media, overlay, all-files access), exempts it from Doze and from the "unused app" permission removal and hibernation:
+
+```bash
+ENABLE_DASHCAM=1
+DASHCAM_PKG=com.helge.droiddashcam   # any dashcam app
+DASHCAM_DELAY=10                     # seconds after entering WIRED
+```
+
+Settings inside the app (start recording on launch, wake lock, storage cap, destination folder) are not touched: set them once, with a mouse if needed.
+
 **Touchless (no working touchscreen).**
 
 ```bash

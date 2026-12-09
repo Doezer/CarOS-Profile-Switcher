@@ -4,6 +4,9 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Dashcam mode: `ENABLE_DASHCAM` / `DASHCAM_PKG` / `DASHCAM_DELAY` launch any dashcam app when the WIRED profile starts and relaunch it if it dies; `grant_permissions.sh` grants its permissions, overlay and all-files access, and disables auto-revoke and hibernation
+
 ## [0.2.7] - 2026-11-30
 
 ### Changed
