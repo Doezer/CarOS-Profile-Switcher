@@ -18,7 +18,7 @@ A Magisk module that switches an Android phone between profiles depending on And
 
 *\*Configurable in `config.env`.*
 
-Other features: automatic notification/location permissions for Android Auto, Waze, Maps and Nova Launcher, optional Nova as default launcher, audio streaming from another phone (Bluetooth A2DP sink or WiFi hotspot, see [FAQ](FAQ.md)), and a carbox mode (below).
+Other features: automatic notification/location permissions for Android Auto, Waze, Maps and Nova Launcher, optional Nova as default launcher, audio streaming from another phone (Bluetooth A2DP sink or WiFi hotspot, see [FAQ](FAQ.md)), and a carbox mode (below) with media resume, an optional dashcam app launcher and an Android Auto watchdog.
 
 ## Requirements
 
