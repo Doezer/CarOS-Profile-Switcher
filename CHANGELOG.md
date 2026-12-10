@@ -4,6 +4,12 @@ All notable changes to CarOS Profile Switcher will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Dashcam mode: `ENABLE_DASHCAM` / `DASHCAM_PKG` / `DASHCAM_DELAY` launch any dashcam app when the WIRED profile starts and relaunch it if it dies; `grant_permissions.sh` grants its permissions, overlay and all-files access, and disables auto-revoke and hibernation
+
+### Security
+- `AUTO_GRANT_PERMISSIONS`, `RESUME_MEDIA_PKG`, `ENABLE_DASHCAM`, `DASHCAM_PKG`, `ENABLE_A11Y_SERVICES` and `NTFY_URL` are now only honoured from the root-owned `/data/adb/caros/config.env`, not from `/sdcard/CarOS/config.env`, which any app can write
+
 ## [0.2.7] - 2026-11-30
 
 ### Changed
